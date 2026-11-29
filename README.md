@@ -1,0 +1,68 @@
+# Web Chat — Hermes Desktop plugin
+
+One pane, six AI webchats, each in a real browser session.
+
+A **Web Chat** row appears in the main sidebar. It opens a full page in the
+workspace pane with a native toolbar:
+
+- provider dropdown (ChatGPT · Venice · Duck.ai · Google Gemini · Perplexity · Microsoft Copilot)
+- back / forward / reload
+- open the current page in your system browser
+- overflow menu: home, reload bypassing cache, theme match, compact layout, zoom
+
+## Default provider vs. last used
+
+Settings live in **Capabilities ▸ Plugins ▸ Web Chat**, or the toolbar's
+overflow menu (`Set as default`).
+
+- **A default is set** → the pane always opens that provider. Picking another
+  provider from the dropdown is a session override only; it does not change the
+  preference.
+- **No default** → the pane reopens whatever you used last.
+
+Storage keys are namespaced by the app (`hermes.plugin.web-chat.*`):
+`defaultProvider`, `lastProvider`, `compactMode`, `nativeSkin`, `zoom`.
+
+## Sessions
+
+Each page runs in an Electron `<webview>` on the persistent partition
+`persist:hermes-webchat`, so a sign-in survives restarts and navigation, exactly
+like a normal tab. Nothing is ever typed on your behalf — you log in inside the
+page. Pages keep their state (scroll, open chat) while you switch providers;
+the pane tears them down only when you leave Web Chat, and cookies persist
+regardless.
+
+## How it is made to look native
+
+Layers, most native first — each one degrades into the next:
+
+1. **Native chrome.** The toolbar is built from the app's own `Button`,
+   `Codicon`, `DropdownMenu` and theme variables, so it is the same UI language
+   as the rest of Hermes.
+2. **Guest re-skin.** On every `dom-ready` the plugin injects a stylesheet with
+   `webview.insertCSS()` — a document stylesheet, so a provider's
+   `style-src` CSP cannot block it. It reads the **live** Hermes variables
+   (`--ui-bg-editor`, `--ui-text-*`, `--ui-stroke-*`, `--ui-accent`, the app
+   font) and repaints background, text, borders, focus rings and scrollbars.
+   Known provider CSS custom properties (ChatGPT's `--main-surface-*`,
+   Gemini's `--gem-sys-color--*`, …) are remapped too; a wrong guess is inert.
+   It also follows the app's theme live — switching skins re-injects within a
+   few hundred ms.
+3. **Compact layout.** A 430 px phone-width column plus a mobile user agent:
+   the condensed layout that suits a sidebar-shaped pane, and the usual escape
+   hatch when a provider's desktop sign-in flow refuses an embedded browser.
+4. **Plain.** Turn both switches off for the untouched web app in a panel.
+
+The user agent is a plain Chrome string (never `Electron/…`), which is what
+Google's and Microsoft's sign-in pages sniff for before rejecting an embedded
+browser.
+
+## Notes and limits
+
+- Links that leave the provider show an "Off <Provider> — back" chip in the
+  toolbar; it returns to the provider home page.
+- `allowpopups` is on so OAuth popups can open; those popups are plain Electron
+  windows (they share the same cookie jar), not styled panes.
+- One partition is shared by every Hermes profile on this machine.
+- A provider redesign can break the tint (never navigation): switch
+  **Match Hermes theme** off if a page ever looks wrong.
