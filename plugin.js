@@ -24,6 +24,7 @@ import {
   atom,
   Button,
   Codicon,
+  DisclosureCaret,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -229,6 +230,7 @@ const KEYS = {
   defaultProvider: 'defaultProvider',
   disabled: 'disabledProviders',
   lastProvider: 'lastProvider',
+  providersOpen: 'providersOpen',
   skin: 'nativeSkin',
   zoom: 'zoom'
 }
@@ -238,6 +240,7 @@ const $last = atom('')
 const $active = atom(DEFAULT_PROVIDER.id)
 const $compact = atom(false)
 const $disabled = atom([])
+const $providersOpen = atom(false)
 const $skin = atom(true)
 const $zoom = atom(1)
 
@@ -286,6 +289,7 @@ function hydrate() {
   }
 
   $compact.set(store.get(KEYS.compact, false) === true)
+  $providersOpen.set(store.get(KEYS.providersOpen, false) === true)
   $skin.set(store.get(KEYS.skin, true) !== false)
 
   const zoom = Number(store.get(KEYS.zoom, 1))
@@ -389,6 +393,14 @@ function setCompact(on) {
 
   if (store) {
     store.set(KEYS.compact, Boolean(on))
+  }
+}
+
+function setProvidersOpen(on) {
+  $providersOpen.set(Boolean(on))
+
+  if (store) {
+    store.set(KEYS.providersOpen, Boolean(on))
   }
 }
 
@@ -1238,6 +1250,15 @@ function spawnGuest({ provider, compact, hostEl, onView, optionsRef }) {
 const LABEL_STYLE = { color: 'var(--ui-text-primary)', fontSize: 12, fontWeight: 500 }
 const HINT_STYLE = { color: 'var(--ui-text-tertiary)', fontSize: 11, lineHeight: 1.45, marginTop: 2 }
 
+/** Right-hand hint on the collapsible Providers header. */
+function providersSummary(disabled) {
+  if (disabled.length === 0) {
+    return 'all enabled'
+  }
+
+  return disabled.length === 1 ? '1 hidden' : `${disabled.length} hidden`
+}
+
 function Field({ children, hint, label }) {
   return jsxs('div', {
     style: {
@@ -1296,6 +1317,7 @@ function WebChatSettings() {
   const pinned = useValue($default)
   const compact = useValue($compact)
   const disabled = useValue($disabled)
+  const providersOpen = useValue($providersOpen)
   const skin = useValue($skin)
   const zoom = useValue($zoom)
   const available = PROVIDERS.filter(provider => !disabled.includes(provider.id))
@@ -1339,17 +1361,6 @@ function WebChatSettings() {
           ]
         })
       }),
-      jsxs('div', {
-        style: { paddingTop: 10 },
-        children: [
-          jsx('div', { style: LABEL_STYLE, children: 'Providers' }),
-          jsx('div', {
-            style: { ...HINT_STYLE, marginBottom: 2 },
-            children: 'Turn one off to hide it from the pane’s provider menu. Its session is kept, and at least one provider always stays on.'
-          }),
-          ...PROVIDERS.map(entry => jsx(ProviderToggleRow, { provider: entry }, entry.id))
-        ]
-      }),
       jsx(Field, {
         hint: 'Repaints the provider page with the live Hermes palette, font, scrollbars and accent. Turn off for the untouched web app.',
         label: 'Match Hermes theme',
@@ -1386,6 +1397,42 @@ function WebChatSettings() {
             })
           ]
         })
+      }),
+      jsxs('div', {
+        style: { borderTop: '1px solid var(--ui-stroke-tertiary)', marginTop: 16, paddingTop: 8 },
+        children: [
+          jsxs(Button, {
+            'aria-expanded': providersOpen,
+            onClick: () => setProvidersOpen(!providersOpen),
+            size: 'sm',
+            style: { display: 'flex', gap: 6, justifyContent: 'flex-start', paddingLeft: 2, paddingRight: 4, width: '100%' },
+            variant: 'ghost',
+            children: [
+              jsx(DisclosureCaret, { open: providersOpen, size: '0.75rem' }),
+              jsx('span', {
+                style: { color: 'var(--ui-text-primary)', fontSize: 12, fontWeight: 500 },
+                children: 'Providers'
+              }),
+              jsx('span', {
+                style: { color: 'var(--ui-text-quaternary)', fontSize: 11 },
+                children: `· ${providersSummary(disabled)}`
+              })
+            ]
+          }),
+          providersOpen
+            ? jsxs('div', {
+                style: { paddingTop: 4 },
+                children: [
+                  jsx('div', {
+                    style: { ...HINT_STYLE, marginBottom: 2 },
+                    children:
+                      'Turn one off to hide it from the pane’s provider menu. Its session is kept, and at least one provider always stays on.'
+                  }),
+                  ...PROVIDERS.map(entry => jsx(ProviderToggleRow, { provider: entry }, entry.id))
+                ]
+              })
+            : null
+        ]
       }),
       jsx('div', {
         style: { display: 'flex', gap: 8, paddingTop: 16 },
