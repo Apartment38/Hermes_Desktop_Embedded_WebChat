@@ -227,6 +227,7 @@ const PARTITION = 'persist:hermes-webchat'
 const KEYS = {
   compact: 'compactMode',
   defaultProvider: 'defaultProvider',
+  disabled: 'disabledProviders',
   lastProvider: 'lastProvider',
   skin: 'nativeSkin',
   zoom: 'zoom'
@@ -236,29 +237,113 @@ const $default = atom('')
 const $last = atom('')
 const $active = atom(DEFAULT_PROVIDER.id)
 const $compact = atom(false)
+const $disabled = atom([])
 const $skin = atom(true)
 const $zoom = atom(1)
 
 let store = null
 let ctxRef = null
 
+/** Providers the user has left switched on, in menu order. */
+function enabledProviders() {
+  const off = $disabled.get()
+
+  return PROVIDERS.filter(provider => !off.includes(provider.id))
+}
+
 function hydrate() {
   if (!store) {
     return
   }
 
+  const known = id => PROVIDERS.some(provider => provider.id === id)
+  const raw = store.get(KEYS.disabled, [])
+  // At least one provider stays enabled, or the pane has nothing to open.
+  const disabled = (Array.isArray(raw) ? raw.filter(known) : []).slice(0, PROVIDERS.length - 1)
+
+  $disabled.set(disabled)
+
+  if (disabled.length !== (Array.isArray(raw) ? raw.length : 0)) {
+    store.set(KEYS.disabled, disabled)
+  }
+
+  const usable = id => Boolean(id) && known(id) && !disabled.includes(id)
+
   const saved = String(store.get(KEYS.defaultProvider, '') || '')
   const last = String(store.get(KEYS.lastProvider, '') || '')
 
-  $default.set(resolveProvider(saved).id === saved ? saved : '')
-  $last.set(resolveProvider(last).id === last ? last : '')
+  // A preference that points at a hidden provider is dropped rather than kept
+  // around to confuse the next launch.
+  $default.set(usable(saved) ? saved : '')
+  $last.set(usable(last) ? last : '')
+
+  if (saved && !usable(saved)) {
+    store.remove(KEYS.defaultProvider)
+  }
+
+  if (last && !usable(last)) {
+    store.set(KEYS.lastProvider, '')
+  }
+
   $compact.set(store.get(KEYS.compact, false) === true)
   $skin.set(store.get(KEYS.skin, true) !== false)
 
   const zoom = Number(store.get(KEYS.zoom, 1))
 
   $zoom.set(Number.isFinite(zoom) && zoom >= 0.6 && zoom <= 1.6 ? zoom : 1)
-  $active.set($default.get() || $last.get() || DEFAULT_PROVIDER.id)
+  $active.set($default.get() || $last.get() || enabledProviders()[0].id)
+}
+
+function setProviderEnabled(id, on) {
+  const provider = resolveProvider(id)
+  const rest = $disabled.get().filter(entry => entry !== provider.id)
+
+  if (on) {
+    $disabled.set(rest)
+
+    if (store) {
+      store.set(KEYS.disabled, rest)
+    }
+
+    return
+  }
+
+  const remaining = PROVIDERS.filter(entry => entry.id !== provider.id && !rest.includes(entry.id))
+
+  // Refuse to hide the last one: the pane would have nowhere to go.
+  if (remaining.length === 0) {
+    return
+  }
+
+  const next = [...rest, provider.id]
+
+  $disabled.set(next)
+
+  if (store) {
+    store.set(KEYS.disabled, next)
+  }
+
+  if ($default.get() === provider.id) {
+    $default.set('')
+
+    if (store) {
+      store.remove(KEYS.defaultProvider)
+    }
+  }
+
+  if ($last.get() === provider.id) {
+    $last.set('')
+
+    if (store) {
+      store.set(KEYS.lastProvider, '')
+    }
+  }
+
+  // Hiding the provider that is on screen moves the pane instead of stranding
+  // it on a page the menu no longer offers.
+  if ($active.get() === provider.id) {
+    $active.set($default.get() || $last.get() || remaining[0].id)
+  }
 }
 
 function chooseProvider(id) {
@@ -783,7 +868,7 @@ function WebChatPage() {
                 align: 'start',
                 style: { minWidth: 220 },
                 children: [
-                  ...PROVIDERS.map(entry =>
+                  ...enabledProviders().map(entry =>
                     jsxs(
                       DropdownMenuItem,
                       {
@@ -1176,11 +1261,44 @@ function Field({ children, hint, label }) {
   })
 }
 
+function ProviderToggleRow({ provider }) {
+  const disabled = useValue($disabled)
+  const enabled = !disabled.includes(provider.id)
+  const lastOne = enabled && PROVIDERS.length - disabled.length <= 1
+
+  return jsxs('div', {
+    style: {
+      alignItems: 'center',
+      borderBottom: '1px solid var(--ui-stroke-tertiary)',
+      display: 'flex',
+      gap: 10,
+      padding: '8px 0'
+    },
+    children: [
+      jsx(ProviderMark, { provider, size: 16 }),
+      jsxs('div', {
+        style: { flex: 1, minWidth: 0 },
+        children: [
+          jsx('div', { style: LABEL_STYLE, children: provider.name }),
+          enabled ? null : jsx('div', { style: HINT_STYLE, children: 'Hidden from the provider menu' })
+        ]
+      }),
+      jsx(Switch, {
+        checked: enabled,
+        disabled: lastOne,
+        onCheckedChange: value => setProviderEnabled(provider.id, value)
+      })
+    ]
+  })
+}
+
 function WebChatSettings() {
   const pinned = useValue($default)
   const compact = useValue($compact)
+  const disabled = useValue($disabled)
   const skin = useValue($skin)
   const zoom = useValue($zoom)
+  const available = PROVIDERS.filter(provider => !disabled.includes(provider.id))
 
   return jsxs('div', {
     style: { display: 'flex', flexDirection: 'column', maxWidth: 720 },
@@ -1200,7 +1318,7 @@ function WebChatSettings() {
       jsx('p', {
         style: { ...HINT_STYLE, marginBottom: 8, marginTop: 0 },
         children:
-          'Six providers in one pane, each in its own real browser session. Sign in once and the session is kept on disk.'
+          'Six providers in one pane, each in its own real browser session. Sign in once and the session is kept on disk. Hide the ones you do not use below.'
       }),
       jsx(Field, {
         hint: pinned
@@ -1215,11 +1333,22 @@ function WebChatSettings() {
             jsxs(SelectContent, {
               children: [
                 jsx(SelectItem, { value: 'none', children: 'Remember last used' }),
-                ...PROVIDERS.map(entry => jsx(SelectItem, { value: entry.id, children: entry.name }, entry.id))
+                ...available.map(entry => jsx(SelectItem, { value: entry.id, children: entry.name }, entry.id))
               ]
             })
           ]
         })
+      }),
+      jsxs('div', {
+        style: { paddingTop: 10 },
+        children: [
+          jsx('div', { style: LABEL_STYLE, children: 'Providers' }),
+          jsx('div', {
+            style: { ...HINT_STYLE, marginBottom: 2 },
+            children: 'Turn one off to hide it from the pane’s provider menu. Its session is kept, and at least one provider always stays on.'
+          }),
+          ...PROVIDERS.map(entry => jsx(ProviderToggleRow, { provider: entry }, entry.id))
+        ]
       }),
       jsx(Field, {
         hint: 'Repaints the provider page with the live Hermes palette, font, scrollbars and accent. Turn off for the untouched web app.',

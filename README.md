@@ -21,7 +21,8 @@ overflow menu (`Set as default`).
 - **No default** → the pane reopens whatever you used last.
 
 Storage keys are namespaced by the app (`hermes.plugin.web-chat.*`):
-`defaultProvider`, `lastProvider`, `compactMode`, `nativeSkin`, `zoom`.
+`defaultProvider`, `lastProvider`, `disabledProviders`, `compactMode`,
+`nativeSkin`, `zoom`.
 
 ## Sessions
 
@@ -31,6 +32,18 @@ like a normal tab. Nothing is ever typed on your behalf — you log in inside th
 page. Pages keep their state (scroll, open chat) while you switch providers;
 the pane tears them down only when you leave Web Chat, and cookies persist
 regardless.
+
+## Hiding providers
+
+**Settings ▸ Plugins ▸ Web Chat ▸ Providers** lists all six with a switch.
+Turning one off removes it from the pane's provider menu and from the default
+picker — nothing else. Its cookies and history stay on disk, so switching it
+back on resumes where it left off.
+
+A hidden provider can't be the default: hiding the pinned one clears the pin,
+and hiding the provider that is currently on screen moves the pane to the next
+available one. The last remaining provider can't be switched off, so the menu is
+never empty.
 
 ## How it is made to look native
 
