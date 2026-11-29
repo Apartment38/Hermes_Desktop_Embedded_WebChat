@@ -57,6 +57,19 @@ The user agent is a plain Chrome string (never `Electron/…`), which is what
 Google's and Microsoft's sign-in pages sniff for before rejecting an embedded
 browser.
 
+## Sidebar icon
+
+The row's glyph is custom: a chat bubble in front of a wireframe globe, drawn on
+the same 16×16 grid and hairline weight as the codicons beside it.
+
+A `sidebar.nav` contribution can only name a codicon, so the plugin registers an
+invented name (`web-chat-globe`) and injects a small stylesheet that turns that
+(empty) codicon into the real glyph: an SVG used as a CSS mask and painted in
+`currentColor`. It therefore inherits the row's colour, hover and active state
+exactly like its neighbours, and stays vector-crisp at any DPI. The bubble's
+silhouette is widened into a knockout mask so the globe's lines stop short of
+it — that gap is what reads as "in front" at 16 px.
+
 ## Notes and limits
 
 - Links that leave the provider show an "Off <Provider> — back" chip in the

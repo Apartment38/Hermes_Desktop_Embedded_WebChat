@@ -139,8 +139,83 @@ function isOnProvider(provider, url) {
     return true
   }
 
-  // Web-auth popups and payment sheets often sit on the provider's CDN origin.
+  // Anything else is a page the provider handed off to; the toolbar offers a
+  // way back rather than navigating the pane away silently.
   return false
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sidebar glyph                                                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The sidebar row's icon is a chat bubble in front of a wireframe globe.
+ *
+ * `SIDEBAR_NAV_AREA` only carries a *codicon name*, so there is no supported
+ * way to hand the sidebar a React element. Instead the row is registered with
+ * an invented name (`web-chat-globe`) and this stylesheet turns that empty
+ * codicon into the glyph: a CSS mask painted in `currentColor`, so it inherits
+ * the row's colour, active state and opacity exactly like its neighbours, and
+ * stays vector-crisp at any DPI.
+ *
+ * The glyph itself is authored on the same 16×16 grid, at the same hairline
+ * weight, as the codicons beside it: a filled-outline idiom, so it is drawn
+ * with strokes here and masked rather than filled as path data. The globe sits
+ * back-left, the bubble front-right, with a knockout mask widening the bubble
+ * silhouette so the globe's lines stop short of it — that gap is what reads as
+ * "in front" at 16 px, where a simple overdraw would just merge into a blob.
+ */
+const NAV_GLYPH_BUBBLE =
+  'M 8.9 8.6 L 13.85 8.6 A 1.15 1.15 0 0 1 15 9.75 L 15 11.6 ' +
+  'A 1.15 1.15 0 0 1 13.85 12.75 L 11.15 12.75 L 8.9 14.3 L 8.9 12.75 ' +
+  'A 1.15 1.15 0 0 1 7.75 11.6 L 7.75 9.75 A 1.15 1.15 0 0 1 8.9 8.6 Z'
+
+const NAV_GLYPH_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">' +
+  '<mask id="bc" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16">' +
+  '<rect x="0" y="0" width="16" height="16" fill="white"/>' +
+  `<path d="${NAV_GLYPH_BUBBLE}" fill="black" stroke="black" stroke-width="1.95" stroke-linejoin="round"/>` +
+  '</mask>' +
+  '<g mask="url(#bc)" fill="none" stroke="white" stroke-linecap="round">' +
+  '<circle cx="5.9" cy="5.9" r="4.2" stroke-width="1.05"/>' +
+  '<ellipse cx="5.9" cy="5.9" rx="1.76" ry="4.2" stroke-width="0.8"/>' +
+  '<path d="M 1.9 5.9 L 9.9 5.9" stroke-width="0.8"/>' +
+  '</g>' +
+  `<path d="${NAV_GLYPH_BUBBLE}" fill="none" stroke="white" stroke-width="1.05" stroke-linejoin="round" stroke-linecap="round"/>` +
+  '</svg>'
+
+const NAV_GLYPH_STYLE_ID = 'hermes-webchat-sidebar-glyph'
+
+function installSidebarGlyph() {
+  const url = `url("data:image/svg+xml,${encodeURIComponent(NAV_GLYPH_SVG)}")`
+  const css = `
+.codicon-web-chat-globe {
+  width: 16px;
+  height: 16px;
+  font-size: 0 !important;
+  line-height: 0;
+  background-color: currentColor;
+  -webkit-mask-image: ${url};
+  mask-image: ${url};
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: 50% 50%;
+  mask-position: 50% 50%;
+  -webkit-mask-size: 16px 16px;
+  mask-size: 16px 16px;
+}
+`
+
+  let tag = document.getElementById(NAV_GLYPH_STYLE_ID)
+
+  if (!tag) {
+    tag = document.createElement('style')
+    tag.id = NAV_GLYPH_STYLE_ID
+    document.head.append(tag)
+  }
+
+  // Idempotent: a hot reload replaces the text, it never stacks sheets.
+  tag.textContent = css
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1224,6 +1299,7 @@ export default {
     store = ctx.storage
 
     hydrate()
+    installSidebarGlyph()
 
     ctx.register({
       area: ROUTES_AREA,
@@ -1235,7 +1311,7 @@ export default {
 
     ctx.register({
       area: SIDEBAR_NAV_AREA,
-      data: { codicon: 'browser', label: 'Web Chat', path: '/web-chat' },
+      data: { codicon: 'web-chat-globe', label: 'Web Chat', path: '/web-chat' },
       id: 'nav',
       order: 45
     })
@@ -1252,7 +1328,8 @@ export default {
     })
 
     ctx.registerSettingsPage({
-      icon: 'browser',
+      // No `icon`: the Settings rail then uses the same default "plug" glyph as
+      // every other plugin entry, instead of a one-off browser mark.
       id: 'settings',
       order: 60,
       render: () => jsx(WebChatSettings, {}),
